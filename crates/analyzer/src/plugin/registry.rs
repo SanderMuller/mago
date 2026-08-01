@@ -8,6 +8,7 @@ use mago_codex::metadata::property::PropertyMetadata;
 use mago_codex::ttype::union::TUnion;
 use mago_database::file::File;
 use mago_syntax::cst::Class;
+use mago_syntax::cst::ClassLikeMember;
 use mago_syntax::cst::Enum;
 use mago_syntax::cst::Expression;
 use mago_syntax::cst::Function;
@@ -34,6 +35,7 @@ use crate::plugin::context::ProviderContext;
 use crate::plugin::context::ReportedIssue;
 use crate::plugin::error::PluginResult;
 use crate::plugin::hook::ClassDeclarationHook;
+use crate::plugin::hook::ClassLikeMemberHook;
 use crate::plugin::hook::EnumDeclarationHook;
 use crate::plugin::hook::ExpressionHook;
 use crate::plugin::hook::ExpressionHookResult;
@@ -85,6 +87,7 @@ pub struct PluginRegistry {
     static_method_call_hooks: Vec<Box<dyn StaticMethodCallHook>>,
     nullsafe_method_call_hooks: Vec<Box<dyn NullSafeMethodCallHook>>,
     class_hooks: Vec<Box<dyn ClassDeclarationHook>>,
+    class_like_member_hooks: Vec<Box<dyn ClassLikeMemberHook>>,
     interface_hooks: Vec<Box<dyn InterfaceDeclarationHook>>,
     trait_hooks: Vec<Box<dyn TraitDeclarationHook>>,
     enum_hooks: Vec<Box<dyn EnumDeclarationHook>>,
@@ -122,6 +125,7 @@ impl std::fmt::Debug for PluginRegistry {
             .field("static_method_call_hooks", &self.static_method_call_hooks.len())
             .field("nullsafe_method_call_hooks", &self.nullsafe_method_call_hooks.len())
             .field("class_hooks", &self.class_hooks.len())
+            .field("class_like_member_hooks", &self.class_like_member_hooks.len())
             .field("interface_hooks", &self.interface_hooks.len())
             .field("trait_hooks", &self.trait_hooks.len())
             .field("enum_hooks", &self.enum_hooks.len())
@@ -261,6 +265,13 @@ impl PluginRegistry {
         H: ClassDeclarationHook + 'static,
     {
         self.class_hooks.push(Box::new(hook));
+    }
+
+    pub fn register_class_like_member_hook<H>(&mut self, hook: H)
+    where
+        H: ClassLikeMemberHook + 'static,
+    {
+        self.class_like_member_hooks.push(Box::new(hook));
     }
 
     pub fn register_interface_hook<H>(&mut self, hook: H)
@@ -474,6 +485,12 @@ impl PluginRegistry {
     #[must_use]
     pub fn has_class_hooks(&self) -> bool {
         !self.class_hooks.is_empty()
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn has_class_like_member_hooks(&self) -> bool {
+        !self.class_like_member_hooks.is_empty()
     }
 
     #[inline]
@@ -768,6 +785,32 @@ impl PluginRegistry {
         for hook in &self.nullsafe_method_call_hooks {
             hook.after_nullsafe_method_call(call, context)?;
         }
+        Ok(())
+    }
+
+    /// Runs every registered member hook for one class-like member.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PluginError`] if any registered hook propagates one.
+    pub fn on_class_like_member(
+        &self,
+        member: &ClassLikeMember<'_>,
+        metadata: &ClassLikeMetadata,
+        context: &mut HookContext<'_, '_>,
+    ) -> PluginResult<()> {
+        use mago_syntax::cst::ClassLikeMember;
+
+        for hook in &self.class_like_member_hooks {
+            match member {
+                ClassLikeMember::Method(method) => hook.on_method(method, metadata, context)?,
+                ClassLikeMember::Property(property) => hook.on_property(property, metadata, context)?,
+                ClassLikeMember::Constant(constant) => hook.on_class_like_constant(constant, metadata, context)?,
+                ClassLikeMember::EnumCase(enum_case) => hook.on_enum_case(enum_case, metadata, context)?,
+                ClassLikeMember::TraitUse(_) => {}
+            }
+        }
+
         Ok(())
     }
 

@@ -1041,6 +1041,18 @@ where
     let mut block_context = BlockContext::new(scope, context.settings.register_super_globals);
 
     for member in members {
+        // Member declaration hooks: the class-like declaration hooks fire for the container, but
+        // nothing fired for the members inside it. This is the one place all four class-like kinds
+        // funnel through, so the hook covers them uniformly.
+        if context.plugin_registry.has_class_like_member_hooks() {
+            let mut hook_context =
+                HookContext::new(context.codebase, context.source_file, &mut block_context, artifacts);
+            context.plugin_registry.on_class_like_member(member, class_like_metadata, &mut hook_context)?;
+            for reported in hook_context.take_issues() {
+                context.collector.report_with_code(reported.code, reported.issue);
+            }
+        }
+
         match member {
             ClassLikeMember::Constant(class_like_constant) => {
                 if context.settings.diff

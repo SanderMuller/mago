@@ -14,6 +14,7 @@
 //! - [`TraitDeclarationHook`]: Trait declaration analysis
 //! - [`EnumDeclarationHook`]: Enum declaration analysis
 //! - [`FunctionDeclarationHook`]: Function declaration analysis
+//! - [`ClassLikeMemberHook`]: Method, property, constant and enum-case declarations
 //! - [`IssueFilterHook`]: Filter issues at the end of analysis
 //!
 //! All hooks receive real AST references and a [`HookContext`](crate::plugin::context::HookContext)
@@ -24,6 +25,7 @@ mod call;
 mod declaration;
 mod expression;
 mod filter;
+mod member;
 mod program;
 mod statement;
 
@@ -32,5 +34,6 @@ pub use call::*;
 pub use declaration::*;
 pub use expression::*;
 pub use filter::*;
+pub use member::*;
 pub use program::*;
 pub use statement::*;
