@@ -11,6 +11,7 @@ use mago_allocator::LocalArena;
 
 use mago_analyzer::Analyzer;
 use mago_analyzer::analysis_result::AnalysisResult;
+use mago_analyzer::plugin::AnalysisHookContext;
 use mago_analyzer::plugin::PluginRegistry;
 use mago_analyzer::settings::Settings;
 #[cfg(not(target_arch = "wasm32"))]
@@ -152,7 +153,7 @@ impl AnalysisService {
             (self.settings.clone(), self.parser_settings),
             self.parser_settings,
             self.settings.version,
-            Box::new(AnalysisResultReducer),
+            Box::new(AnalysisResultReducer { plugin_registry: Arc::clone(&self.plugin_registry) }),
             self.use_progress_bars,
         );
 
@@ -250,7 +251,9 @@ impl AnalysisService {
 /// This struct aggregates the `AnalysisResult` from each parallel task into a single,
 /// final `AnalysisResult` for the entire project.
 #[derive(Debug, Clone)]
-struct AnalysisResultReducer;
+struct AnalysisResultReducer {
+    plugin_registry: Arc<PluginRegistry>,
+}
 
 impl Reducer<AnalysisResult, AnalysisResult> for AnalysisResultReducer {
     fn reduce(
@@ -265,6 +268,21 @@ impl Reducer<AnalysisResult, AnalysisResult> for AnalysisResultReducer {
         }
 
         aggregated_result.issues.extend(codebase.take_issues(true));
+
+        // Whole-run hooks: this is the only point where every file has been analysed and both the
+        // populated codebase and the reference graph are available, so collector-style rules get
+        // their one chance to report. Annotations may name any file; the reporter resolves the
+        // span's own file id.
+        if self.plugin_registry.has_analysis_hooks() {
+            let mut hook_context = AnalysisHookContext::new(&codebase, &aggregated_result.symbol_references);
+            if let Err(error) = self.plugin_registry.after_analysis(&mut hook_context) {
+                // A misbehaving hook should not lose the whole run's findings.
+                aggregated_result.issues.push(Issue::error(format!("Analysis hook failed: {error}")));
+            }
+
+            let reported = hook_context.take_issues();
+            aggregated_result.issues.extend(reported);
+        }
 
         Ok(aggregated_result)
     }

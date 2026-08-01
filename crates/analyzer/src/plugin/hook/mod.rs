@@ -15,12 +15,14 @@
 //! - [`EnumDeclarationHook`]: Enum declaration analysis
 //! - [`FunctionDeclarationHook`]: Function declaration analysis
 //! - [`ClassLikeMemberHook`]: Method, property, constant and enum-case declarations
+//! - [`AnalysisHook`]: Fires once after every file, for whole-project rules
 //! - [`IssueFilterHook`]: Filter issues at the end of analysis
 //!
 //! All hooks receive real AST references and a [`HookContext`](crate::plugin::context::HookContext)
 //! that provides mutable access to the analysis state.
 
 mod action;
+mod analysis;
 mod call;
 mod declaration;
 mod expression;
@@ -30,6 +32,7 @@ mod program;
 mod statement;
 
 pub use action::*;
+pub use analysis::*;
 pub use call::*;
 pub use declaration::*;
 pub use expression::*;

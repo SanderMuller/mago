@@ -34,6 +34,8 @@ use crate::plugin::context::InvocationInfo;
 use crate::plugin::context::ProviderContext;
 use crate::plugin::context::ReportedIssue;
 use crate::plugin::error::PluginResult;
+use crate::plugin::hook::AnalysisHook;
+use crate::plugin::hook::AnalysisHookContext;
 use crate::plugin::hook::ClassDeclarationHook;
 use crate::plugin::hook::ClassLikeMemberHook;
 use crate::plugin::hook::EnumDeclarationHook;
@@ -88,6 +90,7 @@ pub struct PluginRegistry {
     nullsafe_method_call_hooks: Vec<Box<dyn NullSafeMethodCallHook>>,
     class_hooks: Vec<Box<dyn ClassDeclarationHook>>,
     class_like_member_hooks: Vec<Box<dyn ClassLikeMemberHook>>,
+    analysis_hooks: Vec<Box<dyn AnalysisHook>>,
     interface_hooks: Vec<Box<dyn InterfaceDeclarationHook>>,
     trait_hooks: Vec<Box<dyn TraitDeclarationHook>>,
     enum_hooks: Vec<Box<dyn EnumDeclarationHook>>,
@@ -126,6 +129,7 @@ impl std::fmt::Debug for PluginRegistry {
             .field("nullsafe_method_call_hooks", &self.nullsafe_method_call_hooks.len())
             .field("class_hooks", &self.class_hooks.len())
             .field("class_like_member_hooks", &self.class_like_member_hooks.len())
+            .field("analysis_hooks", &self.analysis_hooks.len())
             .field("interface_hooks", &self.interface_hooks.len())
             .field("trait_hooks", &self.trait_hooks.len())
             .field("enum_hooks", &self.enum_hooks.len())
@@ -272,6 +276,13 @@ impl PluginRegistry {
         H: ClassLikeMemberHook + 'static,
     {
         self.class_like_member_hooks.push(Box::new(hook));
+    }
+
+    pub fn register_analysis_hook<H>(&mut self, hook: H)
+    where
+        H: AnalysisHook + 'static,
+    {
+        self.analysis_hooks.push(Box::new(hook));
     }
 
     pub fn register_interface_hook<H>(&mut self, hook: H)
@@ -491,6 +502,12 @@ impl PluginRegistry {
     #[must_use]
     pub fn has_class_like_member_hooks(&self) -> bool {
         !self.class_like_member_hooks.is_empty()
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn has_analysis_hooks(&self) -> bool {
+        !self.analysis_hooks.is_empty()
     }
 
     #[inline]
@@ -785,6 +802,24 @@ impl PluginRegistry {
         for hook in &self.nullsafe_method_call_hooks {
             hook.after_nullsafe_method_call(call, context)?;
         }
+        Ok(())
+    }
+
+    /// Run all registered class declaration hooks on entry.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PluginError`] if any registered hook propagates one.
+    /// Runs every registered analysis hook, once, after the whole project is analysed.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PluginError`] if any registered hook propagates one.
+    pub fn after_analysis(&self, context: &mut AnalysisHookContext<'_>) -> PluginResult<()> {
+        for hook in &self.analysis_hooks {
+            hook.after_analysis(context)?;
+        }
+
         Ok(())
     }
 
