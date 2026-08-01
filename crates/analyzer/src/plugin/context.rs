@@ -13,8 +13,11 @@ use mago_codex::ttype::atomic::scalar::string::TString;
 use mago_codex::ttype::atomic::scalar::string::TStringLiteral;
 use mago_codex::ttype::union::TUnion;
 use mago_database::file::File;
+use mago_names::ResolvedNames;
 use mago_reporting::Issue;
+use mago_span::HasPosition;
 use mago_span::HasSpan;
+use mago_span::Position;
 use mago_span::Span;
 use mago_syntax::cst::Argument;
 use mago_syntax::cst::ClassLikeMemberSelector;
@@ -212,6 +215,23 @@ impl<'codebase, 'artifacts, 'block> ProviderContext<'codebase, 'artifacts, 'bloc
     }
 }
 
+/// Resolves a written identifier to the fully qualified name the name-resolution pass computed.
+///
+/// [`ResolvedNames`] is bound to the arena the program was parsed into. Storing it on
+/// [`HookContext`] directly would add a third lifetime parameter to every hook signature in the
+/// crate, so the map is reached through this trait instead: the lookup is by byte offset, which
+/// carries no borrow from the arena.
+pub trait NameLookup {
+    /// The fully qualified name of the identifier starting at `offset`, if one was resolved.
+    fn resolve_offset(&self, offset: u32) -> Option<&[u8]>;
+}
+
+impl NameLookup for ResolvedNames<'_> {
+    fn resolve_offset(&self, offset: u32) -> Option<&[u8]> {
+        self.resolve(&Position { offset })
+    }
+}
+
 /// Context for hooks that provides mutable access to analysis state.
 ///
 /// Unlike `ProviderContext` which is read-only, `HookContext` allows hooks
@@ -220,6 +240,7 @@ impl<'codebase, 'artifacts, 'block> ProviderContext<'codebase, 'artifacts, 'bloc
 pub struct HookContext<'ctx, 'block> {
     pub(crate) codebase: &'ctx CodebaseMetadata,
     pub(crate) source_file: &'ctx File,
+    pub(crate) names: &'ctx dyn NameLookup,
     pub(crate) block_context: &'block mut BlockContext<'ctx>,
     pub(crate) artifacts: &'block mut AnalysisArtifacts,
     pub(crate) reported_issues: RefCell<Vec<ReportedIssue>>,
@@ -229,10 +250,11 @@ impl<'ctx, 'block> HookContext<'ctx, 'block> {
     pub(crate) fn new(
         codebase: &'ctx CodebaseMetadata,
         source_file: &'ctx File,
+        names: &'ctx dyn NameLookup,
         block_context: &'block mut BlockContext<'ctx>,
         artifacts: &'block mut AnalysisArtifacts,
     ) -> Self {
-        Self { codebase, source_file, artifacts, block_context, reported_issues: RefCell::new(Vec::new()) }
+        Self { codebase, source_file, names, artifacts, block_context, reported_issues: RefCell::new(Vec::new()) }
     }
 
     /// Report an issue from a hook.
@@ -252,6 +274,15 @@ impl<'ctx, 'block> HookContext<'ctx, 'block> {
     #[inline]
     pub fn source_file(&self) -> &File {
         self.source_file
+    }
+
+    /// The fully qualified name of a written identifier.
+    ///
+    /// PHPStan resolves class names in place while parsing, so its rules compare against FQCNs.
+    /// A Mago plugin sees the identifier as written, and needs this to make the same comparison.
+    #[inline]
+    pub fn resolve_name(&self, node: &impl HasPosition) -> Option<&[u8]> {
+        self.names.resolve_offset(node.offset())
     }
 
     /// Get access to the codebase metadata.
