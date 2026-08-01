@@ -63,6 +63,16 @@ impl<'codebase, 'artifacts, 'block> ProviderContext<'codebase, 'artifacts, 'bloc
         std::mem::take(&mut *self.reported_issues.borrow_mut())
     }
 
+    /// The file currently being analysed.
+    ///
+    /// Rules often branch on the file rather than on its contents: only in tests, skip generated
+    /// code, only under a given directory. Without this accessor a plugin outside this crate cannot
+    /// express any of those.
+    #[inline]
+    pub fn source_file(&self) -> &File {
+        self.source_file
+    }
+
     #[inline]
     pub fn codebase(&self) -> &'codebase CodebaseMetadata {
         self.codebase
@@ -232,6 +242,16 @@ impl<'ctx, 'block> HookContext<'ctx, 'block> {
 
     pub(crate) fn take_issues(&self) -> Vec<ReportedIssue> {
         std::mem::take(&mut *self.reported_issues.borrow_mut())
+    }
+
+    /// The file currently being analysed.
+    ///
+    /// Rules often branch on the file rather than on its contents: only in tests, skip generated
+    /// code, only under a given directory. Without this accessor a plugin outside this crate cannot
+    /// express any of those.
+    #[inline]
+    pub fn source_file(&self) -> &File {
+        self.source_file
     }
 
     /// Get access to the codebase metadata.
