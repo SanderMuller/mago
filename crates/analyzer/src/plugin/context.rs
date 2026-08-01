@@ -35,7 +35,11 @@ use crate::invocation::InvocationArgument;
 use crate::invocation::InvocationArgumentsSource;
 
 pub struct ReportedIssue {
-    pub code: IssueCode,
+    /// The code this will be reported under.
+    ///
+    /// A plugin that set a code on the issue itself keeps it; otherwise the [`IssueCode`] passed to
+    /// `report` is used.
+    pub code: String,
     pub issue: Issue,
 }
 
@@ -59,6 +63,7 @@ impl<'codebase, 'artifacts, 'block> ProviderContext<'codebase, 'artifacts, 'bloc
     }
 
     pub fn report(&self, code: IssueCode, issue: Issue) {
+        let code = issue.code.clone().unwrap_or_else(|| code.to_string());
         self.reported_issues.borrow_mut().push(ReportedIssue { code, issue });
     }
 
@@ -259,6 +264,7 @@ impl<'ctx, 'block> HookContext<'ctx, 'block> {
 
     /// Report an issue from a hook.
     pub fn report(&self, code: IssueCode, issue: Issue) {
+        let code = issue.code.clone().unwrap_or_else(|| code.to_string());
         self.reported_issues.borrow_mut().push(ReportedIssue { code, issue });
     }
 

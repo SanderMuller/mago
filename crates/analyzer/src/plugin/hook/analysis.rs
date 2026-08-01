@@ -46,8 +46,12 @@ impl<'ctx> AnalysisHookContext<'ctx> {
     }
 
     /// Report an issue. Its annotations may point at any file, not just one being analysed.
+    ///
+    /// A code the plugin set on the issue is kept, as everywhere else; the argument is the fallback.
     pub fn report(&mut self, code: IssueCode, issue: Issue) {
-        self.reported_issues.push(issue.with_code(code.to_string()));
+        let issue = if issue.code.is_some() { issue } else { issue.with_code(code.to_string()) };
+
+        self.reported_issues.push(issue);
     }
 
     /// Drains what the hooks reported, for the caller to fold into the final result.
