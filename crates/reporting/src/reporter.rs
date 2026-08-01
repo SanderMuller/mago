@@ -340,4 +340,24 @@ mod tests {
     fn gitlab_writes_empty_list_when_empty() {
         assert_eq!(report_empty(ReportingFormat::Gitlab), b"[]");
     }
+
+    /// A clean run has to produce the envelope, not nothing.
+    ///
+    /// Everything that reads this shape reads it as JSON, so a zero-issue run that writes an empty
+    /// buffer is a parse error at the other end rather than a clean result. PHPStan itself prints the
+    /// envelope, which is the whole point of matching the format.
+    #[cfg(feature = "serde")]
+    #[test]
+    fn phpstan_writes_document_when_empty() {
+        let output = report_empty(ReportingFormat::Phpstan);
+
+        let Ok(value) = serde_json::from_slice::<serde_json::Value>(&output) else {
+            panic!("empty PHPStan report should be valid JSON");
+        };
+
+        assert_eq!(value["totals"]["errors"], 0);
+        assert_eq!(value["totals"]["file_errors"], 0);
+        assert!(value["files"].as_object().is_some_and(serde_json::Map::is_empty));
+        assert!(value["errors"].as_array().is_some_and(Vec::is_empty));
+    }
 }

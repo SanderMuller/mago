@@ -18,6 +18,8 @@ pub mod gitlab;
 #[cfg(feature = "serde")]
 pub mod json;
 pub mod medium;
+#[cfg(feature = "serde")]
+mod phpstan;
 pub mod rich;
 #[cfg(feature = "serde")]
 pub mod sarif;
@@ -97,6 +99,9 @@ pub enum ReportingFormat {
     /// SARIF format (Static Analysis Results Interchange Format).
     #[cfg(feature = "serde")]
     Sarif,
+    /// The shape PHPStan's `--error-format=json` produces, for tooling that already reads it.
+    #[cfg(feature = "serde")]
+    Phpstan,
 }
 
 impl ReportingFormat {
@@ -105,7 +110,7 @@ impl ReportingFormat {
         match self {
             Self::Checkstyle => true,
             #[cfg(feature = "serde")]
-            Self::Gitlab | Self::Json | Self::Sarif => true,
+            Self::Gitlab | Self::Json | Self::Phpstan | Self::Sarif => true,
             _ => false,
         }
     }
@@ -137,5 +142,7 @@ pub(crate) fn dispatch_format(
         ReportingFormat::CodeCount => code_count::CodeCountFormatter.format(writer, issues, database, config),
         #[cfg(feature = "serde")]
         ReportingFormat::Sarif => sarif::SarifFormatter.format(writer, issues, database, config),
+        #[cfg(feature = "serde")]
+        ReportingFormat::Phpstan => phpstan::PhpstanFormatter.format(writer, issues, database, config),
     }
 }
